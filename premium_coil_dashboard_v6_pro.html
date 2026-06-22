@@ -1,0 +1,252 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Premium Coil Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+<style>
+body{
+  font-family:Segoe UI;
+  margin:0;
+  background:linear-gradient(135deg,#141E30,#243B55,#4B79A1);
+  color:white;
+}
+.header{
+  padding:20px;
+  text-align:center;
+  font-size:28px;
+  font-weight:bold;
+  background:rgba(255,255,255,0.08);
+  backdrop-filter:blur(8px);
+}
+.container{
+  padding:20px;
+}
+.filters{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(180px,1fr));
+  gap:10px;
+}
+input,select{
+  padding:10px;
+  border:none;
+  border-radius:8px;
+  font-size:14px;
+}
+.cards{
+  display:flex;
+  gap:15px;
+  margin:20px 0;
+}
+.card{
+  flex:1;
+  background:rgba(255,255,255,0.15); box-shadow:0 8px 20px rgba(0,0,0,0.25);
+  padding:20px;
+  border-radius:12px;
+  text-align:center;
+}
+.card h2{margin:0;font-size:28px}
+table{
+  width:100%;
+  border-collapse:collapse;
+  margin-top:20px;
+  background:white;
+  color:black;
+  border-radius:10px;
+  overflow:hidden;
+}
+th{
+  background:linear-gradient(90deg,#1d3557,#457b9d);
+  color:white;
+  padding:10px;
+}
+td{
+  padding:8px;
+  border-bottom:1px solid #ddd;
+}
+.booked{background:#d4edda;}
+.notbooked{background:#f8d7da;}
+button{
+  padding:6px 12px;
+  border:none;
+  border-radius:6px;
+  cursor:pointer;
+}
+
+tr:hover{
+  background:#f1f5f9;
+  transform:scale(1.002);
+  transition:0.2s;
+}
+table{
+ box-shadow:0 10px 25px rgba(0,0,0,0.25);
+ border-radius:12px;
+ overflow:hidden;
+}
+button{
+ background:linear-gradient(90deg,#06beb6,#48b1bf);
+ color:white;
+ font-weight:bold;
+}
+button:hover{
+ opacity:0.9;
+}
+.card h2{
+ font-size:34px;
+ color:#ffd166;
+}
+</style>
+</head>
+<body>
+
+<div class="header">📊 COIL MANAGEMENT DASHBOARD</div>
+
+<div class="container">
+
+<input type="file" id="file"><br><br>
+
+<div class="filters">
+<input id="coil" placeholder="COIL NO" onkeyup="filterData()">
+<input id="spec" placeholder="SPECIFICATION" onkeyup="filterData()">
+<input id="desc" placeholder="ITEM DESCRIPTION" onkeyup="filterData()">
+<input id="grade" placeholder="GRADE" onkeyup="filterData()">
+<input id="thickMin" placeholder="THICK MIN" onkeyup="filterData()">
+<input id="thickMax" placeholder="THICK MAX" onkeyup="filterData()">
+<input id="widthMin" placeholder="WIDTH MIN" onkeyup="filterData()">
+<input id="widthMax" placeholder="WIDTH MAX" onkeyup="filterData()">
+<input id="lengthMin" placeholder="LENGTH MIN" onkeyup="filterData()">
+<input id="lengthMax" placeholder="LENGTH MAX" onkeyup="filterData()">
+<input id="balMin" placeholder="BAL WT MIN" onkeyup="filterData()">
+<input id="balMax" placeholder="BAL WT MAX" onkeyup="filterData()">
+
+<select id="status" onchange="filterData()">
+<option value="">ALL STATUS</option>
+<option>FULL COIL</option>
+<option>BALANCE COIL</option>
+</select>
+
+<select id="bookingFilter" onchange="filterData()">
+<option value="">ALL BOOKING</option>
+<option>BOOKED</option>
+<option>NOT BOOKED</option>
+</select>
+</div>
+
+<div class="cards">
+<div class="card"><h2 id="totalCoils">0</h2><p>Total Coils</p></div>
+<div class="card"><h2 id="bookedCoils">0</h2><p>Booked Coils</p></div>
+<div class="card"><h2 id="balanceWt">0</h2><p>Total Balance MT</p></div>
+</div>
+
+<div id="result"></div>
+</div>
+
+<script>
+let data=[];
+
+document.getElementById('file').addEventListener('change', function(e){
+ const file=e.target.files[0];
+ const reader=new FileReader();
+ reader.onload=function(ev){
+   const wb=XLSX.read(ev.target.result,{type:'binary'});
+   const ws=wb.Sheets[wb.SheetNames[0]];
+   data=XLSX.utils.sheet_to_json(ws);
+
+   data.forEach(r=>{
+     if(!r["BOOKING STATUS"]) r["BOOKING STATUS"]="NOT BOOKED";
+   });
+
+   render(data);
+ }
+ reader.readAsBinaryString(file);
+});
+
+function getBalanceDetail(r){
+ let arr=[];
+ if(r["CUTTING SIZE"] && r["BALANCE"]) arr.push(r["CUTTING SIZE"]+" ("+r["BALANCE"]+" PCS)");
+ if(r["A"] && r["A1"]) arr.push(r["A"]+" ("+r["A1"]+" PCS)");
+ if(r["B"] && r["B2"]) arr.push(r["B"]+" ("+r["B2"]+" PCS)");
+ return arr.join(", ");
+}
+
+
+function getCoilType(r){
+ let qty = Number(r["Qty. In M.T."]||0);
+ let bal = Number(r["Balance Weight"]||0);
+ let pcs = getBalanceDetail(r);
+
+ if(qty === bal){
+   return "PACK";
+ } else if(pcs && pcs.trim()!==""){
+   return "CUTTING";
+ } else if(bal > 0 && bal < qty){
+   return "BALANCE COIL";
+ }
+ return "";
+}
+function toggleBooking(index){
+ data[index]["BOOKING STATUS"]=(data[index]["BOOKING STATUS"]=="BOOKED")?"NOT BOOKED":"BOOKED";
+ filterData();
+}
+
+
+function filterData(){
+ let f=data.filter(r=>{
+   return (!coil.value || String(r["Coil No."]||"").toLowerCase().includes(coil.value.toLowerCase())) &&
+          (!spec.value || String(r["Specification"]||"").toLowerCase().includes(spec.value.toLowerCase())) &&
+          (!desc.value || String(r["ITEM DESCRIPTION"]||"").toLowerCase().includes(desc.value.toLowerCase())) &&
+          (!grade.value || String(r["GRADE"]||"").toLowerCase().includes(grade.value.toLowerCase())) &&
+          (!thickMin.value || Number(r["Thick In Mm"]||0)>=Number(thickMin.value)) &&
+          (!thickMax.value || Number(r["Thick In Mm"]||0)<=Number(thickMax.value)) &&
+          (!widthMin.value || Number(r["Width In Mm"]||0)>=Number(widthMin.value)) &&
+          (!widthMax.value || Number(r["Width In Mm"]||0)<=Number(widthMax.value)) &&
+          (!lengthMin.value || Number(r["LENGTH"]||0)>=Number(lengthMin.value)) &&
+          (!lengthMax.value || Number(r["LENGTH"]||0)<=Number(lengthMax.value)) &&
+          (!balMin.value || Number(r["Balance Weight"]||0)>=Number(balMin.value)) &&
+          (!balMax.value || Number(r["Balance Weight"]||0)<=Number(balMax.value)) &&
+          (!status.value || String(r["COIL STATUS"]||"").toUpperCase()==status.value.toUpperCase()) &&
+          (!bookingFilter.value || String(r["BOOKING STATUS"]||"")==bookingFilter.value);
+ });
+ render(f);
+}
+function render(rows){
+ document.getElementById("totalCoils").innerText=rows.length;
+ document.getElementById("bookedCoils").innerText=rows.filter(x=>x["BOOKING STATUS"]=="BOOKED").length;
+ document.getElementById("balanceWt").innerText=rows.reduce((a,b)=>a+(Number(b["Balance Weight"]||0)),0).toFixed(2);
+
+ let html=`<table><tr>
+ <th>COIL NO</th><th>SPEC</th><th>THICK</th><th>WIDTH</th><th>LENGTH</th><th>GRADE</th><th>C%</th><th>YS</th><th>UTS</th><th>QTY MT</th><th>BALANCE WT</th><th>BALANCE PCS</th><th>COIL TYPE</th><th>BOOKING</th></tr>`;
+
+ rows.forEach((r,i)=>{
+   let cls=(r["BOOKING STATUS"]=="BOOKED")?"booked":"notbooked";
+   html+=`<tr class="${cls}">
+   <td>${r["Coil No."]||""}</td>
+   <td>${r['Specification']||''}</td>
+   <td>${Number(r['Thick In Mm']||0).toFixed(2)}</td>
+   <td>${Number(r['Width In Mm']||0).toFixed(2)}</td>
+   <td>${Number(r['LENGTH']||0).toFixed(2)}</td>
+   <td>${r['GRADE']||''}</td>
+   <td>${Number(r['C%']||0).toFixed(2)}</td>
+   <td>${Number(r['YS']||0).toFixed(2)}</td>
+   <td>${Number(r['UTS']||0).toFixed(2)}</td>
+   <td>${Number(r['Qty. In M.T.']||0).toFixed(2)}</td>
+   <td>${Number(r["Balance Weight"]||0).toFixed(2)}</td>
+   <td>${getBalanceDetail(r)}</td>
+   <td>${getCoilType(r)}</td>
+   <td><button onclick="toggleBooking(${i})">${r['BOOKING STATUS']}</button></td>
+   </tr>`;
+ });
+
+ html+="</table>";
+ document.getElementById("result").innerHTML=html;
+}
+</script>
+
+
+<div style="text-align:center;padding:15px;color:white;font-size:14px;">
+⚡ Live Stock | Booking | Cutting | Balance Monitoring Dashboard
+</div>
+</body>
+
+</html>
